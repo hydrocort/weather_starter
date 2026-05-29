@@ -1,13 +1,17 @@
+import { useState } from 'react';
 import { useStore, useSelectedLocation } from '../state/store';
 import { LocationIcon, RefreshIcon } from './icons';
 import { HourlyStrip } from './HourlyStrip';
 import { TenDayForecast } from './TenDayForecast';
 import { TileGrid } from './Tiles';
+import { WeatherMapCard } from './WeatherMapCard';
+import { WeatherMapOverlay } from './WeatherMapOverlay';
 import { formatTemperature, formatTime } from './format';
 
 export function Hero() {
-  const { locations, refresh, refreshingId } = useStore();
+  const { locations, refresh, refreshingId, select } = useStore();
   const selected = useSelectedLocation();
+  const [isMapOpen, setIsMapOpen] = useState(false);
 
   if (!selected) {
     return (
@@ -62,6 +66,12 @@ export function Hero() {
         )}
 
         <HourlyStrip periods={selected.weather?.forecast_periods} />
+        <WeatherMapCard
+          locations={locations}
+          selectedId={selected.id}
+          onSelect={select}
+          onExpand={() => setIsMapOpen(true)}
+        />
         <TenDayForecast weather={selected.weather} />
         <TileGrid weather={selected.weather} />
 
@@ -81,6 +91,13 @@ export function Hero() {
           </p>
         </footer>
       </div>
+      <WeatherMapOverlay
+        isOpen={isMapOpen}
+        locations={locations}
+        selectedId={selected.id}
+        onSelect={select}
+        onClose={() => setIsMapOpen(false)}
+      />
     </main>
   );
 }

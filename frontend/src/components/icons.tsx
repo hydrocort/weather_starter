@@ -148,3 +148,11 @@ export function CloseIcon({ className = 'h-3.5 w-3.5' }: IconProps) {
     </svg>
   );
 }
+
+export function ExpandIcon({ className = 'h-3.5 w-3.5' }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} {...base}>
+      <path d="M15 4h5v5M20 4l-6 6M9 20H4v-5M4 20l6-6" />
+    </svg>
+  );
+}

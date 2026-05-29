@@ -182,9 +182,71 @@ export class SingaporeWeatherClient {
 
   async getCurrentWeather(latitude: number, longitude: number): Promise<WeatherSnapshot> {
     const forecastPayload = await this.fetchLatestForecastPayload().catch(() => null);
-    return forecastPayload
-      ? this.snapshotFromPayload(forecastPayload, latitude, longitude)
-      : this.emptyForecastSnapshot();
+    if (!forecastPayload) {
+      return this.emptyForecastSnapshot();
+    }
+
+    const base = this.snapshotFromPayload(forecastPayload, latitude, longitude);
+    const [
+      temperatureResult,
+      humidityResult,
+      rainfallResult,
+      windSpeedResult,
+      windDirectionResult,
+      uvResult,
+      airQualityResult,
+      twentyFourHourResult,
+      fourDayResult,
+    ] = await Promise.allSettled([
+      this.fetchNearestReading('air-temperature', latitude, longitude),
+      this.fetchNearestReading('relative-humidity', latitude, longitude),
+      this.fetchNearestReading('rainfall', latitude, longitude),
+      this.fetchNearestReading('wind-speed', latitude, longitude),
+      this.fetchNearestReading('wind-direction', latitude, longitude),
+      this.fetchUvIndex(),
+      this.fetchAirQuality(latitude, longitude),
+      this.fetchTwentyFourHourForecast(latitude, longitude),
+      this.fetchFourDayForecast(),
+    ]);
+
+    const temperature = settledValueOrNull(temperatureResult);
+    const humidity = settledValueOrNull(humidityResult);
+    const rainfall = settledValueOrNull(rainfallResult);
+    const windSpeed = settledValueOrNull(windSpeedResult);
+    const windDirection = settledValueOrNull(windDirectionResult);
+    const uv = settledValueOrNull(uvResult);
+    const airQuality = settledValueOrNull(airQualityResult);
+    const twentyFourHour = settledValueOrNull(twentyFourHourResult);
+    const fourDay = settledValueOrNull(fourDayResult);
+
+    return {
+      ...base,
+      observed_at: latestTimestamp([
+        base.observed_at,
+        temperature?.timestamp ?? null,
+        humidity?.timestamp ?? null,
+        rainfall?.timestamp ?? null,
+        windSpeed?.timestamp ?? null,
+        windDirection?.timestamp ?? null,
+        uv?.timestamp ?? null,
+        airQuality?.timestamp ?? null,
+        twentyFourHour?.timestamp ?? null,
+        fourDay?.timestamp ?? null,
+      ]) ?? base.observed_at,
+      temperature_c: temperature?.value ?? null,
+      humidity_percent: humidity?.value ?? null,
+      rainfall_mm: rainfall?.value ?? null,
+      wind_speed_knots: windSpeed?.value ?? null,
+      wind_direction_degrees: windDirection?.value ?? null,
+      forecast_low_c: twentyFourHour?.low ?? null,
+      forecast_high_c: twentyFourHour?.high ?? null,
+      uv_index: uv?.value ?? null,
+      psi_twenty_four_hourly: airQuality?.psi ?? null,
+      pm25_one_hourly: airQuality?.pm25 ?? null,
+      air_quality_region: airQuality?.region ?? null,
+      forecast_periods: twentyFourHour?.periods ?? [],
+      daily_forecast: fourDay?.days ?? [],
+    };
   }
 
   async fetchLatestForecastPayload(): Promise<ForecastPayload> {
@@ -209,21 +271,35 @@ export class SingaporeWeatherClient {
     }
 
     const stations = payload.data?.stations ?? [];
-    const latestReading = payload.data?.readings?.[0];
-    const values = latestReading?.data ?? [];
-    if (stations.length === 0 || values.length === 0) {
-      return { value: null, timestamp: latestReading?.timestamp ?? null };
+    const readings = payload.data?.readings ?? [];
+    if (stations.length === 0 || readings.length === 0) {
+      return { value: null, timestamp: readings[0]?.timestamp ?? null };
     }
 
-    const valueByStation = new Map(
-      values
-        .map((entry) => [entry.stationId, Number(entry.value)] as const)
-        .filter((entry): entry is [string, number] => Boolean(entry[0]) && !Number.isNaN(entry[1])),
-    );
-    const station = nearestStation(stations, latitude, longitude, valueByStation);
+    for (const reading of readings) {
+      const valueByStation = new Map(
+        (reading.data ?? [])
+          .map((entry) => [entry.stationId, Number(entry.value)] as const)
+          .filter(
+            (entry): entry is [string, number] => Boolean(entry[0]) && !Number.isNaN(entry[1]),
+          ),
+      );
+      if (valueByStation.size === 0) {
+        continue;
+      }
+
+      const station = nearestStation(stations, latitude, longitude, valueByStation);
+      if (station) {
+        return {
+          value: valueByStation.get(station.id) ?? null,
+          timestamp: reading.timestamp ?? null,
+        };
+      }
+    }
+
     return {
-      value: station ? (valueByStation.get(station.id) ?? null) : null,
-      timestamp: latestReading?.timestamp ?? null,
+      value: null,
+      timestamp: readings[0]?.timestamp ?? null,
     };
   }
 
@@ -559,6 +635,9 @@ function valueForRegion(
   return numberOrNull(values[region]);
 }
 
+function settledValueOrNull<T>(result: PromiseSettledResult<T>): T | null {
+  return result.status === 'fulfilled' ? result.value : null;
+}
 
 function defaultRegions(): RegionMetadata[] {
   return [
