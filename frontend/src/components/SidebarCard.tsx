@@ -1,7 +1,7 @@
 import { useStore } from '../state/store';
-import { CloudIcon, HomeIcon } from './icons';
+import { CloudIcon, CloseIcon, HomeIcon } from './icons';
 import { formatTemperature, formatTime } from './format';
-import type { KeyboardEvent } from 'react';
+import { useState, type KeyboardEvent, type MouseEvent } from 'react';
 import type { Location } from '../types';
 
 interface SidebarCardProps {
@@ -10,7 +10,8 @@ interface SidebarCardProps {
 }
 
 export function SidebarCard({ location, isHome }: SidebarCardProps) {
-  const { selectedId, select } = useStore();
+  const { selectedId, select, remove } = useStore();
+  const [isDeleting, setIsDeleting] = useState(false);
   const isSelected = selectedId === location.id;
   const observed = formatTime(location.weather.observed_at);
   const area =
@@ -28,6 +29,18 @@ export function SidebarCard({ location, isHome }: SidebarCardProps) {
       onSelect();
     }
   };
+
+  const onDelete = async (event: MouseEvent<HTMLButtonElement>) => {
+    event.stopPropagation();
+    if (isDeleting) return;
+    setIsDeleting(true);
+    try {
+      await remove(location.id);
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
   return (
     <div
       role="button"
@@ -41,6 +54,15 @@ export function SidebarCard({ location, isHome }: SidebarCardProps) {
           : 'border-white/10 bg-white/[0.07] hover:bg-white/[0.12]'
       }`}
     >
+      <button
+        type="button"
+        onClick={onDelete}
+        aria-label={`Delete ${area}`}
+        disabled={isDeleting}
+        className="absolute right-2 top-2 z-10 rounded-full border border-white/10 bg-black/25 p-1.5 text-white/65 transition hover:bg-black/45 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        <CloseIcon className="h-3.5 w-3.5" />
+      </button>
       <div className="flex items-start justify-between gap-3 px-4 pt-3">
         <div className="min-w-0">
           <div className="truncate text-lg font-semibold leading-tight text-white">{area}</div>

@@ -48,7 +48,11 @@ describe('locations API', () => {
   });
 
   afterAll(async () => {
-    await rm(tempDir, { recursive: true, force: true });
+    try {
+      await rm(tempDir, { recursive: true, force: true });
+    } catch (error) {
+      if (!(error instanceof Error) || !('code' in error) || error.code !== 'EBUSY') throw error;
+    }
   });
 
   it('refreshes weather when a location is created', async () => {
@@ -71,5 +75,19 @@ describe('locations API', () => {
     const listResponse = await request(app).get('/api/locations').expect(200);
     expect(listResponse.body.locations).toHaveLength(1);
     expect(listResponse.body.locations[0].weather.condition).toBe('Cloudy');
+  });
+
+  it('deletes an existing location', async () => {
+    await request(app)
+      .post('/api/locations')
+      .send({ latitude: 1.36, longitude: 103.86 })
+      .expect(201);
+
+    await request(app).delete('/api/locations/2').expect(204);
+
+    const listResponse = await request(app).get('/api/locations').expect(200);
+    expect(listResponse.body.locations).toHaveLength(1);
+    expect(listResponse.body.locations[0].id).toBe(1);
+    await request(app).get('/api/locations/2').expect(404);
   });
 });
